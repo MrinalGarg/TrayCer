@@ -45,6 +45,18 @@ vec3 extract_vec3(nlohmann::json data)
 
 int main(int argc, char * argv[])
 {
+	// CLI argument handling
+	if (argc < 2) {
+		std::cerr << "Usage: ./traycer <output.ppm> | --hi" << std::endl;
+		return 1;
+	}
+
+	// Check for --hi flag
+	if (std::string(argv[1]) == "--hi") {
+		std::cout << "Hi" << std::endl;
+		return 0;
+	}
+
 	//Extracting input
 	std::ifstream json_file("scene.json");
 	nlohmann::json data;
