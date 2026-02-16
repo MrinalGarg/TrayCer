@@ -82,6 +82,17 @@ hittable_list random_scene() {
 }
 
 int main(int argc, char*argv[]) {
+    // CLI argument handling
+    if (argc < 2) {
+        std::cerr << "Usage: ./traycer_temp <output.ppm> | --hi" << std::endl;
+        return 1;
+    }
+
+    // Check for --hi flag
+    if (std::string(argv[1]) == "--hi") {
+        std::cout << "Hi" << std::endl;
+        return 0;
+    }
 
     // Image
 
