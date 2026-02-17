@@ -1,4 +1,5 @@
 #include "constants.h"
+#include "config.h"
 #include<cmath>
 #include "color.h"
 #include "hittable_list.h"
@@ -8,13 +9,15 @@
 #include "material.h"
 #include<fstream>
 #include <iostream>
+#include <sys/stat.h>
+#include <sys/types.h>
 #include</mnt/c/Users/mrina/Desktop/My Projects/TrayCer/json-develop/json-develop/single_include/nlohmann/json.hpp>
 
 color ray_color(const ray& r, const hittable_list &world, int depth) {
     vec3 unit_direction = unit_vector(r.direction());
     auto t = 0.5*(unit_direction.y() + 1.0);
     hit_record t_rec;
-    
+
     // If we've exceeded the ray bounce limit, no more light is gathered.
     if(depth<=0)
     {
@@ -43,10 +46,63 @@ vec3 extract_vec3(nlohmann::json data)
 
 }
 
+// Helper function to create directory if it doesn't exist
+void ensure_directory_exists(const std::string& path) {
+    #ifdef _WIN32
+        mkdir(path.c_str());
+    #else
+        mkdir(path.c_str(), 0777);
+    #endif
+}
+
 int main(int argc, char * argv[])
 {
-	//Extracting input
-	std::ifstream json_file("scene.json");
+	// Print configuration if verbose
+	Config::print_config();
+
+	//Debug mode
+	if (Config::is_debug()) {
+		std::cout << "DEBUG MODE ENABLED" << std::endl;
+	}
+
+	// Extracting input
+	std::string scene_file = Config::get_default_scene();
+	std::string output_file = "output.ppm";
+
+	if (argc > 2) {
+		// Usage: traycer <scene_file> <output_file>
+		scene_file = argv[1];
+		output_file = argv[2];
+	} else if (argc == 2) {
+		// Determine if argument is scene file or output file
+		std::string arg = argv[1];
+		if (arg.find(".json") != std::string::npos || arg.find(".ppm") == std::string::npos) {
+			// Treat as scene file
+			scene_file = arg;
+		} else {
+			// Treat as output file
+			output_file = arg;
+		}
+	}
+
+	// Prepend output directory if not an absolute path
+	std::string output_dir = Config::get_output_dir();
+	if (output_file[0] != '/' && output_file[0] != '~') {
+		// Ensure output directory exists
+		ensure_directory_exists(output_dir);
+		output_file = output_dir + "/" + output_file;
+	}
+
+	if (Config::is_verbose()) {
+		std::cout << "Scene file: " << scene_file << std::endl;
+		std::cout << "Output file: " << output_file << std::endl;
+	}
+
+	std::ifstream json_file(scene_file);
+	if (!json_file.is_open()) {
+		std::cerr << "Error: Could not open scene file: " << scene_file << std::endl;
+		return 1;
+	}
 	nlohmann::json data;
 	json_file >> data;
 
@@ -63,35 +119,35 @@ int main(int argc, char * argv[])
 
     // World
     hittable_list world;
-    
+
     // Extract the "objects" array from the JSON
     nlohmann::json objectsJson = data["objects"];
 
     // Iterate over each object in the array
     for (const auto& object : objectsJson) {
         std::string obj_type = object["type"].get<std::string>();
-    
+
         if (obj_type == "sphere") {
             // Extract sphere properties
             point3 center = extract_vec3(object["center"]);
             double radius = object["radius"].get<double>();
             std::string material_type = object["material"]["type"].get<std::string>();
-            
+
             // Create the material based on the type
             std::shared_ptr<material> sphere_material;
             if (material_type == "lambertian")
             {
                 color albedo = extract_vec3(object["material"]["albedo"]);
                 sphere_material = make_shared<lambertian>(albedo);
-            } 
+            }
 
-            else if (material_type == "metal") 
+            else if (material_type == "metal")
             {
                 color albedo = extract_vec3(object["material"]["albedo"]);
                 double fuzz = object["material"]["fuzz"].get<double>();
                 sphere_material = make_shared<metal>(albedo, fuzz);
-            } 
-            else if (material_type == "dielectric") 
+            }
+            else if (material_type == "dielectric")
             {
                 double refractive_index = object["material"]["refractive_index"].get<double>();
                 color filter = extract_vec3(object["material"]["filter"]);
@@ -114,12 +170,18 @@ int main(int argc, char * argv[])
 
     camera cam(lookfrom, lookat, vup, 20, aspect_ratio, aperture, dist_to_focus);
     // Render
-    std::ofstream my_file(argv[1]);
+    std::ofstream my_file(output_file);
+    if (!my_file.is_open()) {
+        std::cerr << "Error: Could not create output file: " << output_file << std::endl;
+        return 1;
+    }
 
     my_file << "P6\n" << image_width << " " << image_height << "\n255\n";
 
     for (int j = image_height-1; j >= 0; --j) {
-        std::cerr << "\rScanlines remaining: " << j << ' ' << std::flush;
+        if (Config::is_verbose()) {
+            std::cerr << "\rScanlines remaining: " << j << ' ' << std::flush;
+        }
         for (int i = 0; i < image_width; ++i) {
             color pixel_color(0, 0, 0);
             for (int s = 0; s < samples_per_pixel; ++s) {
@@ -131,7 +193,9 @@ int main(int argc, char * argv[])
             write_color(my_file, pixel_color, samples_per_pixel, Gamma);
         }
     }
-    
-    std::cerr << "\nDone.\n";
+
+    if (Config::is_verbose()) {
+        std::cerr << "\nDone.\n";
+    }
     return 0;
 }

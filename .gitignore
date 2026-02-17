@@ -1,5 +1,12 @@
+# Output files
 *.out
 *.ppm
+
+# Source directories
 "Images from Book1"/
 "Codes From Book1"/
 json-develop/
+
+# Environment configuration
+.env
+.env.local
